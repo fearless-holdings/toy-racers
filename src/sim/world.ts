@@ -691,7 +691,12 @@ export async function runHeat(createJolt: () => Promise<JoltModule>, setup: Race
   const world = new SimWorld(Jolt, setup);
   const maxTime = setup.maxTime ?? 50;
   try {
-    while (!world.isDone(maxTime)) world.step(FIXED_DT);
+    let steps = 0;
+    while (!world.isDone(maxTime)) {
+      world.step(FIXED_DT);
+      steps++;
+      if (steps % 2400 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     const result = world.result();
     result.seed = setup.seed;
     return result;
