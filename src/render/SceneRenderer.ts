@@ -51,15 +51,15 @@ export class SceneRenderer {
     this.scene.background = new THREE.Color(0x201812);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = 0.62;
 
     this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 120);
     this.camera.position.copy(this.cameraPos);
     this.camera.lookAt(this.cameraFocus);
 
-    const hemi = new THREE.HemisphereLight(0xfff2df, 0x3d2b22, 0.9);
+    const hemi = new THREE.HemisphereLight(0xfff2df, 0x3d2b22, 0.76);
     this.scene.add(hemi);
-    this.sun = new THREE.DirectionalLight(0xffdfb4, 3.4);
+    this.sun = new THREE.DirectionalLight(0xffdfb4, 2.55);
     this.sun.position.set(-17, 16, 19);
     this.sun.target.position.set(0, 2, 0);
     this.sun.castShadow = true;
@@ -89,7 +89,7 @@ export class SceneRenderer {
       bokehScale: 3.0,
       resolutionScale: 0.5
     });
-    const bloom = new BloomEffect({ intensity: 0.24, luminanceThreshold: 0.74, luminanceSmoothing: 0.18 });
+    const bloom = new BloomEffect({ intensity: 0.16, luminanceThreshold: 0.82, luminanceSmoothing: 0.18 });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     const smaa = new SMAAEffect();
     this.composer.addPass(new EffectPass(this.camera, this.dof, bloom, tone, smaa));
@@ -253,8 +253,8 @@ export class SceneRenderer {
     const normal = new THREE.Vector3(...frame.normal);
     const framingTarget = target.clone();
     if (racing) {
-      framingTarget.addScaledVector(cameraVelocity, 0.16);
-      cameraProgress += cameraSpeed * 0.16;
+      framingTarget.addScaledVector(cameraVelocity, 0.06);
+      cameraProgress += cameraSpeed * 0.06;
     }
 
     if (racing && this.elapsed - this.lastCut > 5.2) {
@@ -268,10 +268,14 @@ export class SceneRenderer {
       : new THREE.Vector3(-29, 20, -32);
     const focusGoal = racing ? target.clone().addScaledVector(tangent, cameraSpread < 6 && cameraSpread > 0 ? 0.08 : 0.3) : new THREE.Vector3(0, 4.2, 0);
     if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
-    const rate = this.cameraMode === 1 ? 11 : 8.5;
-    const blend = 1 - Math.exp(-rate * dt);
-    this.cameraPos.lerp(desired, blend);
-    this.cameraFocus.lerp(focusGoal, 1 - Math.exp(-11 * dt));
+    if (racing) {
+      this.cameraPos.copy(desired);
+      this.cameraFocus.copy(focusGoal);
+    } else {
+      const blend = 1 - Math.exp(-5.2 * dt);
+      this.cameraPos.lerp(desired, blend);
+      this.cameraFocus.lerp(focusGoal, 1 - Math.exp(-11 * dt));
+    }
     this.camera.position.copy(this.cameraPos);
     this.camera.lookAt(this.cameraFocus);
     this.dof.target = racing ? target : new THREE.Vector3(0, 4.2, 0);
