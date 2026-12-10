@@ -41,7 +41,7 @@ const gpuArgsByMode = {
 };
 const gpuArgs = gpuArgsByMode[selectedGpu.mode] ?? gpuArgsByMode['vulkan-egl'];
 
-const server = spawn('npm', ['run', 'dev', '--', '--host', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const server = spawn('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => server.kill());
 await waitForServer('http://127.0.0.1:5173');
 
@@ -53,11 +53,17 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto('http://127.0.0.1:5173', { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__toyRacers, null, { timeout: 30000 });
 
-const clips = [
-  { name: 'balanced-duel', seed: 1234, frames: 2100 },
+const allClips = [
+  {
+    name: 'balanced-duel', seed: 1234, frames: 2100,
+    buildA: { body: 'gt-speedster', chassis: 'zamak-standard', wheels: 'rubber-balanced', wing: 'ducktail-medium', weight: 'center' },
+    buildB: { body: 'muscle-interceptor', chassis: 'zamak-standard', wheels: 'rubber-balanced', wing: 'ducktail-medium', weight: 'center' }
+  },
   { name: 'grip-vs-speed', seed: 8221, frames: 2100, buildA: { body: 'muscle-interceptor', chassis: 'brass-anchor', wheels: 'wide-grip', wing: 'big-barn-door', weight: 'rear' }, buildB: { body: 'dart-prototype', chassis: 'magnesium-light', wheels: 'slick-velocity', wing: 'split-racer', weight: 'center' } },
   { name: 'unstable-lightweight', seed: 4409, frames: 2100, buildA: { body: 'gt-speedster', chassis: 'plastic-feather', wheels: 'hard-roller', wing: 'no-wing', weight: 'front' }, buildB: { body: 'crawler-coupe', chassis: 'zamak-standard', wheels: 'rubber-balanced', wing: 'ducktail-medium', weight: 'center' } }
 ];
+const clipFilter = (process.env.CLIP_ONLY ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const clips = clipFilter.length ? allClips.filter((clip) => clipFilter.includes(clip.name)) : allClips;
 
 const encoder = ffmpegEncoder();
 const manifest = [];
@@ -80,7 +86,7 @@ for (const clip of clips) {
   const sheet = path.join(artifacts, `${clip.name}-contact-sheet.png`);
   const keyframes = [0.08, 0.18, 0.28, 0.38, 0.48, 0.58, 0.68, 0.82, 0.97].map((f) => Math.max(0, Math.min(actualFrames - 1, Math.floor(actualFrames * f))));
   const select = keyframes.map((n) => `eq(n\\,${n})`).join('+');
-  spawnSync('ffmpeg', ['-y', '-i', mp4, '-vf', `select='${select}',scale=480:270,tile=3x3`, '-frames:v', '1', sheet], { stdio: 'ignore' });
+  spawnSync('ffmpeg', ['-y', '-i', mp4, '-vf', `select='${select}',scale=640:360,tile=3x3`, '-frames:v', '1', sheet], { stdio: 'ignore' });
   rmSync(dir, { recursive: true, force: true });
   manifest.push({ name: clip.name, mp4, contactSheet: sheet, frames: actualFrames, seed: clip.seed });
 }

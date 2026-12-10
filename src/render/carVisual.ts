@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { getPart } from '../sim/parts';
 import type { CarBuild, CarState } from '../sim/types';
 
 export interface CarVisual {
   root: THREE.Group;
   buildKey: string;
-  wheels: THREE.Group[];
+  wheels: THREE.Object3D[];
   spin: number;
 }
 
@@ -181,7 +182,7 @@ function createWheel(radius: number, width: number, tireMaterial: THREE.Material
 }
 
 
-export function createCarVisual(build: CarBuild): CarVisual {
+function createProceduralCarVisual(build: CarBuild): CarVisual {
   const bodyPart = getPart(build.body);
   const chassisPart = getPart(build.chassis);
   const wheelPart = getPart(build.wheels);
@@ -311,10 +312,343 @@ export function updateCarVisual(visual: CarVisual, state: CarState, dt: number) 
 
 export function disposeCarVisual(visual: CarVisual) {
   visual.root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
+    if (obj instanceof THREE.Mesh && !obj.userData.sharedAsset) {
       obj.geometry.dispose();
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const material of materials) material.dispose();
     }
   });
+}
+
+
+interface WheelTemplate {
+  name: string;
+  radius: number;
+  width: number;
+  x: number;
+}
+
+interface ModelTemplate {
+  scene: THREE.Group;
+  length: number;
+  width: number;
+  height: number;
+  minY: number;
+  wheelMinY: number;
+  centerX: number;
+  centerZ: number;
+  wheels: WheelTemplate[];
+}
+
+const MODEL_FILES: Record<string, string> = {
+  'gt-speedster': 'gt-speedster.glb',
+  'muscle-interceptor': 'muscle-interceptor.glb',
+  'crawler-coupe': 'crawler-coupe.glb',
+  'dart-prototype': 'dart-prototype.glb'
+};
+const TARGET_LENGTH: Record<string, number> = {
+  'gt-speedster': 0.64,
+  'muscle-interceptor': 0.62,
+  'crawler-coupe': 0.64,
+  'dart-prototype': 0.66
+};
+const MODEL_GROUND_Y = -0.125;
+const modelTemplates = new Map<string, ModelTemplate>();
+let preloadPromise: Promise<void> | null = null;
+
+function physicalFromStandard(source: THREE.Material): THREE.MeshPhysicalMaterial {
+  const m = source as THREE.MeshStandardMaterial;
+  const out = new THREE.MeshPhysicalMaterial({
+    color: m.color.clone(),
+    map: m.map ?? null,
+    normalMap: m.normalMap ?? null,
+    roughnessMap: m.roughnessMap ?? null,
+    metalnessMap: m.metalnessMap ?? null,
+    aoMap: m.aoMap ?? null,
+    emissive: m.emissive?.clone() ?? new THREE.Color(0x000000),
+    emissiveMap: m.emissiveMap ?? null,
+    transparent: m.transparent,
+    opacity: m.opacity,
+    side: m.side
+  });
+  out.name = m.name;
+  return out;
+}
+
+function prepareModelMaterials(scene: THREE.Group, bodyId: string) {
+  const converted = new Map<THREE.Material, THREE.Material>();
+  scene.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    obj.userData.sharedAsset = true;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const next = materials.map((source) => {
+      const name = source.name;
+      const isPaint = name.endsWith('_body_pbr') || name.endsWith('_paint_x');
+      const isGlass = name.includes('window_glass');
+      const isRim = name.includes('_rim');
+      const isTrim = name.includes('trim_white') || name.includes('hubcap');
+      if (!isPaint && !isGlass && !isRim && !isTrim) return source;
+      if (!converted.has(source)) {
+        const material = physicalFromStandard(source);
+        if (isPaint) {
+          const tints: Record<string, number> = {
+            'gt-speedster': 0xd9352e,
+            'muscle-interceptor': 0x2468d8,
+            'crawler-coupe': 0x26a85c,
+            'dart-prototype': 0xf3b52e
+          };
+          if (tints[bodyId]) material.color.setHex(tints[bodyId]);
+          material.metalness = 0.22;
+          material.roughness = 0.24;
+          material.clearcoat = 1;
+          material.clearcoatRoughness = 0.09;
+          material.envMapIntensity = 1.9;
+        } else if (isGlass) {
+          material.transparent = true;
+          material.opacity = 0.58;
+          material.roughness = 0.04;
+          material.metalness = 0;
+          material.clearcoat = 1;
+          material.envMapIntensity = 1.65;
+          material.depthWrite = false;
+        } else if (isRim) {
+          material.metalness = Math.max(0.62, (source as THREE.MeshStandardMaterial).metalness ?? 0);
+          material.roughness = 0.2;
+          material.clearcoat = 0.35;
+          material.envMapIntensity = 1.4;
+        } else {
+          material.roughness = 0.3;
+          material.clearcoat = 0.35;
+          material.envMapIntensity = 1.15;
+        }
+        converted.set(source, material);
+      }
+      return converted.get(source)!;
+    });
+    obj.material = Array.isArray(obj.material) ? next : next[0];
+  });
+}
+
+function makeModelTemplate(scene: THREE.Group): ModelTemplate {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const wheels: WheelTemplate[] = [];
+  let wheelMinY = box.min.y;
+  scene.traverse((obj) => {
+    if (!/(^|_)wheel_(fl|fr|rl|rr|front_l|front_r|rear_l|rear_r)$/.test(obj.name)) return;
+    const wheelBox = new THREE.Box3().setFromObject(obj);
+    const wheelSize = wheelBox.getSize(new THREE.Vector3());
+    if (wheelSize.x <= 0 || wheelSize.y <= 0) return;
+    const center = wheelBox.getCenter(new THREE.Vector3());
+    wheelMinY = Math.min(wheelMinY, wheelBox.min.y);
+    wheels.push({
+      name: obj.name,
+      width: wheelSize.x,
+      radius: Math.max(wheelSize.y, wheelSize.z) / 2,
+      x: center.x
+    });
+  });
+  return {
+    scene,
+    length: size.z,
+    width: size.x,
+    height: size.y,
+    minY: box.min.y,
+    wheelMinY,
+    centerX: center.x,
+    centerZ: center.z,
+    wheels
+  };
+}
+
+export async function preloadCarAssets() {
+  if (!preloadPromise) {
+    preloadPromise = (async () => {
+      const loader = new GLTFLoader();
+      await Promise.all(Object.entries(MODEL_FILES).map(async ([id, file]) => {
+        const gltf = await loader.loadAsync(`models/${file}`);
+        prepareModelMaterials(gltf.scene, id);
+        modelTemplates.set(id, makeModelTemplate(gltf.scene));
+      }));
+    })();
+  }
+  await preloadPromise;
+}
+
+function airfoilGeometry(width: number, chord: number, thickness: number) {
+  const profile: [number, number][] = [
+    [chord * 0.5, 0],
+    [chord * 0.28, thickness * 0.36],
+    [-chord * 0.08, thickness * 0.5],
+    [-chord * 0.5, thickness * 0.08],
+    [-chord * 0.5, -thickness * 0.08],
+    [-chord * 0.08, -thickness * 0.38],
+    [chord * 0.28, -thickness * 0.28]
+  ];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const x of [-width / 2, width / 2]) {
+    for (const [z, y] of profile) positions.push(x, y, z);
+  }
+  const n = profile.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    indices.push(i, j, n + i, j, n + j, n + i);
+  }
+  for (let end = 0; end < 2; end++) {
+    const base = end * n;
+    for (let i = 1; i < n - 1; i++) {
+      if (end === 0) indices.push(base, base + i, base + i + 1);
+      else indices.push(base, base + i + 1, base + i);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createContactShadow(width: number, length: number, y: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.62)');
+  gradient.addColorStop(0.48, 'rgba(0,0,0,0.34)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, length), material);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = y;
+  shadow.renderOrder = 2;
+  shadow.userData.contactShadow = true;
+  return shadow;
+}
+
+function createGlbCarVisual(build: CarBuild): CarVisual | null {
+  const template = modelTemplates.get(build.body);
+  if (!template) return null;
+  const bodyPart = getPart(build.body);
+  const chassisPart = getPart(build.chassis);
+  const wheelPart = getPart(build.wheels);
+  const wingPart = getPart(build.wing);
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = true;
+
+  const targetLength = TARGET_LENGTH[build.body] ?? 0.64;
+  const scale = targetLength / template.length;
+  const model = template.scene.clone(true);
+  model.scale.setScalar(scale);
+  model.position.set(
+    -template.centerX * scale,
+    -template.wheelMinY * scale + MODEL_GROUND_Y,
+    -template.centerZ * scale
+  );
+  root.add(model);
+
+  const length = template.length * scale;
+  const width = template.width * scale;
+  const height = template.height * scale;
+  const groundY = MODEL_GROUND_Y;
+  const topY = groundY + height;
+  const wheels: THREE.Object3D[] = [];
+  for (const wheelInfo of template.wheels) {
+    const sourceWheel = model.getObjectByName(wheelInfo.name);
+    if (!sourceWheel || !sourceWheel.parent) continue;
+    const spinGroup = new THREE.Group();
+    spinGroup.name = `${wheelInfo.name}_spin`;
+    spinGroup.position.copy(sourceWheel.position);
+    spinGroup.rotation.copy(sourceWheel.rotation);
+    spinGroup.scale.copy(sourceWheel.scale);
+    sourceWheel.parent.add(spinGroup);
+    sourceWheel.position.set(0, 0, 0);
+    sourceWheel.rotation.set(0, 0, 0);
+    sourceWheel.scale.set(1, 1, 1);
+    spinGroup.add(sourceWheel);
+
+    const oldRadius = wheelInfo.radius * scale;
+    const radiusScale = wheelPart.wheelRadius / Math.max(0.001, oldRadius);
+    const widthScale = wheelPart.wheelWidth / Math.max(0.001, wheelInfo.width * scale);
+    spinGroup.scale.multiply(new THREE.Vector3(widthScale, radiusScale, radiusScale));
+    spinGroup.position.y += (wheelPart.wheelRadius - oldRadius) / scale;
+
+    wheels.push(spinGroup);
+  }
+
+  const chassisMat = physical(chassisPart.visual.color, chassisPart.visual.roughness, chassisPart.visual.metalness, 0.28);
+  const dark = physical(0x111318, 0.42, 0.35, 0.35);
+  root.add(mesh(new RoundedBoxGeometry(width * 0.5, 0.014, length * 0.46, 2, 0.004), chassisMat, [0, groundY + 0.025, 0]));
+  for (const z of [-length * 0.31, length * 0.31]) {
+    root.add(mesh(new RoundedBoxGeometry(width * 0.34, 0.012, 0.045, 2, 0.004), dark, [0, groundY + 0.023, z]));
+  }
+  root.add(createContactShadow(width * 1.45, length * 1.12, groundY + 0.014));
+
+  if (build.wing !== 'no-wing') {
+    const wingMat = physical(wingPart.visual.color, wingPart.visual.roughness, wingPart.visual.metalness, 0.55);
+    const paint = physical(bodyPart.visual.color, bodyPart.visual.roughness, bodyPart.visual.metalness, 0.75);
+    const rearZ = -length * 0.34;
+    const deckY = groundY + height * (build.body === 'crawler-coupe' ? 0.74 : 0.62);
+    if (build.wing === 'ducktail-medium') {
+      const lip = mesh(airfoilGeometry(width * 0.68, 0.07, 0.018), paint, [0, deckY + 0.008, rearZ]);
+      lip.rotation.x = -0.08;
+      root.add(lip);
+    } else if (build.wing === 'split-racer') {
+      const wingWidth = width * 0.9;
+      const wingY = deckY + 0.041;
+      for (const x of [-wingWidth * 0.27, wingWidth * 0.27]) {
+        const wing = mesh(airfoilGeometry(wingWidth * 0.42, 0.06, 0.014), wingMat, [x, wingY, rearZ]);
+        wing.rotation.x = -0.1;
+        wing.rotation.y = x > 0 ? -0.055 : 0.055;
+        root.add(wing);
+      }
+      for (const x of [-wingWidth * 0.31, wingWidth * 0.31]) {
+        root.add(mesh(new RoundedBoxGeometry(0.052, 0.008, 0.042, 2, 0.003), wingMat, [x, deckY + 0.004, rearZ + 0.008]));
+        const strut = mesh(new THREE.CylinderGeometry(0.010, 0.013, Math.max(0.018, wingY - deckY), 12), wingMat, [x, (wingY + deckY) / 2, rearZ + 0.006]);
+        root.add(strut);
+      }
+    } else {
+      const bigWingMat = physical(wingPart.visual.color, 0.52, 0.05, 0.16);
+      const wingWidth = width * 0.94;
+      const bigRearZ = -length * 0.41;
+      const wingY = deckY + 0.032;
+      const wing = mesh(airfoilGeometry(wingWidth, 0.064, 0.013), bigWingMat, [0, wingY, bigRearZ]);
+      wing.rotation.x = -0.07;
+      root.add(wing);
+      for (const x of [-wingWidth * 0.43, wingWidth * 0.43]) {
+        root.add(mesh(new THREE.BoxGeometry(0.010, 0.030, 0.050), bigWingMat, [x, wingY - 0.006, bigRearZ - 0.002]));
+        root.add(mesh(new RoundedBoxGeometry(0.050, 0.007, 0.040, 2, 0.003), bigWingMat, [x * 0.84, deckY + 0.004, bigRearZ + 0.010]));
+        const strutHeight = Math.max(0.018, wingY - deckY);
+        root.add(mesh(new THREE.CylinderGeometry(0.007, 0.009, strutHeight, 12), bigWingMat, [x * 0.84, (wingY + deckY) / 2, bigRearZ + 0.009]));
+      }
+    }
+  }
+
+  if (build.weight !== 'center') {
+    const z = build.weight === 'front' ? length * 0.34 : -length * 0.34;
+    const weightY = groundY + 0.016;
+    root.add(mesh(new RoundedBoxGeometry(0.12, 0.026, 0.072, 2, 0.007), physical(0x303238, 0.25, 0.9, 0.2), [0, weightY, z]));
+    for (const x of [-0.047, 0.047]) {
+      root.add(mesh(new THREE.BoxGeometry(0.012, 0.026, 0.085), dark, [x, weightY + 0.012, z]));
+    }
+  }
+
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = !obj.userData.contactShadow;
+      obj.receiveShadow = !obj.userData.contactShadow;
+    }
+  });
+  return { root, wheels, spin: 0, buildKey: JSON.stringify(build) };
+}
+
+export function createCarVisual(build: CarBuild): CarVisual {
+  return createGlbCarVisual(build) ?? createProceduralCarVisual(build);
 }
