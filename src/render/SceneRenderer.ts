@@ -53,7 +53,7 @@ export class SceneRenderer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.72;
 
-    this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.05, 120);
+    this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 120);
     this.camera.position.copy(this.cameraPos);
     this.camera.lookAt(this.cameraFocus);
 
@@ -77,6 +77,7 @@ export class SceneRenderer {
     this.scene.add(createRoom(track));
     this.trackMesh = createTrackMesh(track);
     this.scene.add(this.trackMesh);
+    this.addTrackSeams(track);
     this.scene.add(this.carGroup);
     this.addStartGate(track);
 
@@ -98,6 +99,46 @@ export class SceneRenderer {
     Object.assign(window, { renderer: this.renderer, scene: this.scene });
   }
 
+
+
+  private addTrackSeams(track: CompiledTrack) {
+    const group = new THREE.Group();
+    const seamGeometry = new THREE.BoxGeometry(1.28, 0.0025, 0.014);
+    const seamMaterial = new THREE.MeshStandardMaterial({ color: 0xd95516, roughness: 0.42, metalness: 0.02 });
+    const clipGeometry = new THREE.BoxGeometry(0.13, 0.055, 0.08);
+    const clipMaterial = new THREE.MeshPhysicalMaterial({ color: 0xff7c1f, roughness: 0.34, clearcoat: 0.45 });
+    let index = 0;
+    for (let s = 3.1; s < track.finishS - 1.2; s += 2.75) {
+      const frame = frameAt(track, s);
+      const basis = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(...frame.side),
+        new THREE.Vector3(...frame.normal),
+        new THREE.Vector3(...frame.tangent)
+      );
+      const seam = new THREE.Mesh(seamGeometry, seamMaterial);
+      seam.position.set(
+        frame.center[0] + frame.normal[0] * 0.007,
+        frame.center[1] + frame.normal[1] * 0.007,
+        frame.center[2] + frame.normal[2] * 0.007
+      );
+      seam.quaternion.setFromRotationMatrix(basis);
+      seam.castShadow = seam.receiveShadow = true;
+      group.add(seam);
+      if (index % 4 === 1) {
+        for (const sideSign of [-1, 1]) {
+          const clip = new THREE.Mesh(clipGeometry, clipMaterial);
+          clip.position.copy(seam.position)
+            .addScaledVector(new THREE.Vector3(...frame.side), sideSign * 0.62)
+            .addScaledVector(new THREE.Vector3(...frame.normal), -0.045);
+          clip.quaternion.copy(seam.quaternion);
+          clip.castShadow = clip.receiveShadow = true;
+          group.add(clip);
+        }
+      }
+      index++;
+    }
+    this.scene.add(group);
+  }
 
   private addStartGate(track: CompiledTrack) {
     const frame = frameAt(track, track.startS - 0.08);
@@ -169,12 +210,30 @@ export class SceneRenderer {
   }
 
   updateCamera(dt: number, states: CarState[], racing: boolean) {
-    this.elapsed += dt;
+    if (racing) this.elapsed += dt;
     const active = states.filter((s) => !s.dnf);
     const targetState = (active.length ? active : states).reduce((a, b) => (a.progress > b.progress ? a : b), states[0]);
     if (!targetState) return;
     const target = new THREE.Vector3(...targetState.position);
-    const frame = frameAt(this.track, targetState.progress);
+    let cameraProgress = targetState.progress;
+    let cameraSpread = 0;
+    const candidates = active.length ? active : states;
+    if (racing && candidates.length > 1) {
+      const ordered = [...candidates].sort((a, b) => a.progress - b.progress);
+      const gap = ordered[ordered.length - 1].progress - ordered[0].progress;
+      cameraSpread = gap;
+      if (gap < 6) {
+        target.set(0, 0, 0);
+        cameraProgress = 0;
+        for (const car of candidates) {
+          target.add(new THREE.Vector3(...car.position));
+          cameraProgress += car.progress;
+        }
+        target.multiplyScalar(1 / candidates.length);
+        cameraProgress /= candidates.length;
+      }
+    }
+    const frame = frameAt(this.track, cameraProgress);
     const tangent = new THREE.Vector3(...frame.tangent);
     const side = new THREE.Vector3(...frame.side);
     const normal = new THREE.Vector3(...frame.normal);
@@ -182,18 +241,18 @@ export class SceneRenderer {
     if (racing && this.elapsed - this.lastCut > 5.2) {
       this.cameraMode = (this.cameraMode + 1) % 4;
       this.lastCut = this.elapsed;
-      this.cameraPos.copy(this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, targetState.progress));
-      this.cameraFocus.copy(target).addScaledVector(tangent, 1.2);
+      this.cameraPos.copy(this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, cameraProgress, cameraSpread));
+      this.cameraFocus.copy(target).addScaledVector(tangent, 0.55);
     }
     const desired = racing
-      ? this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, targetState.progress)
+      ? this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, cameraProgress, cameraSpread)
       : new THREE.Vector3(-29, 20, -32);
-    const focusGoal = racing ? target.clone().addScaledVector(tangent, 1.7) : new THREE.Vector3(0, 4.2, 0);
+    const focusGoal = racing ? target.clone().addScaledVector(tangent, 0.55) : new THREE.Vector3(0, 4.2, 0);
     if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
     const rate = this.cameraMode === 1 ? 7.5 : 5.2;
     const blend = 1 - Math.exp(-rate * dt);
     this.cameraPos.lerp(desired, blend);
-    this.cameraFocus.lerp(focusGoal, 1 - Math.exp(-8 * dt));
+    this.cameraFocus.lerp(focusGoal, 1 - Math.exp(-11 * dt));
     this.camera.position.copy(this.cameraPos);
     this.camera.lookAt(this.cameraFocus);
     this.dof.target = racing ? target : new THREE.Vector3(0, 4.2, 0);
@@ -202,16 +261,17 @@ export class SceneRenderer {
     this.sun.target.position.copy(target);
   }
 
-  private computeCameraPosition(mode: number, target: THREE.Vector3, tangent: THREE.Vector3, side: THREE.Vector3, normal: THREE.Vector3, progress: number) {
+  private computeCameraPosition(mode: number, target: THREE.Vector3, tangent: THREE.Vector3, side: THREE.Vector3, normal: THREE.Vector3, progress: number, spread = 0) {
     const out = target.clone();
-    if (mode === 0) out.addScaledVector(tangent, -3.55).addScaledVector(side, 1.12).addScaledVector(normal, 1.02);
+    const scale = 1 + Math.min(0.65, spread * 0.12);
+    if (mode === 0) out.addScaledVector(tangent, -2.05 * scale).addScaledVector(side, 0.62 * scale).addScaledVector(normal, 0.52 * scale);
     else if (mode === 1) {
-      const ahead = frameAt(this.track, Math.min(this.track.finishS, progress + 5.8));
-      out.set(...ahead.center).addScaledVector(side, 2.55).addScaledVector(normal, 0.72);
-    } else if (mode === 2) out.addScaledVector(normal, 4.45).addScaledVector(side, 1.65).addScaledVector(tangent, -1.0);
+      const ahead = frameAt(this.track, Math.min(this.track.finishS, progress + 3.6 + spread * 0.45));
+      out.set(...ahead.center).addScaledVector(side, 1.82 * scale).addScaledVector(normal, 0.54 * scale);
+    } else if (mode === 2) out.addScaledVector(normal, 3.15 * scale).addScaledVector(side, 1.05 * scale).addScaledVector(tangent, -0.65 * scale);
     else {
-      const fixed = frameAt(this.track, Math.min(this.track.finishS, progress + 8));
-      out.set(...fixed.center).addScaledVector(side, -2.75).addScaledVector(normal, 0.58);
+      const fixed = frameAt(this.track, Math.min(this.track.finishS, progress + 5.2 + spread * 0.5));
+      out.set(...fixed.center).addScaledVector(side, -1.85 * scale).addScaledVector(normal, 0.46 * scale);
     }
     out.y = Math.max(out.y, 0.35);
     return out;
