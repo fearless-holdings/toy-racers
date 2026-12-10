@@ -81,17 +81,21 @@ export function createCarVisual(build: CarBuild): CarVisual {
   }
   root.add(mesh(new RoundedBoxGeometry(width * 0.92, 0.025, 0.035, 2, 0.008), dark, [0, -0.005, length * 0.5 + 0.045]));
   root.add(mesh(new RoundedBoxGeometry(width * 0.9, 0.025, 0.03, 2, 0.008), dark, [0, -0.005, -length * 0.5 - 0.018]));
+  const stripeMat = physical(shape === 'dart' ? 0xf3e7c8 : 0xf7efe0, 0.3, 0.25, 0.5);
+  for (const x of [-width * 0.12, width * 0.12]) {
+    root.add(mesh(new THREE.BoxGeometry(0.026, 0.006, length * 0.72), stripeMat, [x, 0.03 + height * 0.51, 0.02]));
+  }
 
   const wheels: THREE.Mesh[] = [];
   const radius = wheelPart.wheelRadius;
   const wheelWidth = wheelPart.wheelWidth;
   const wheelGeo = new THREE.CylinderGeometry(radius, radius, wheelWidth, 24, 1);
-  const hubGeo = new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, wheelWidth + 0.003, 16, 1);
+  const hubGeo = new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, wheelWidth + 0.012, 16, 1);
   for (const z of [-0.22, 0.22]) {
     for (const x of [-width * 0.54, width * 0.54]) {
       const wheel = mesh(wheelGeo, tire, [x, -0.052, z]);
       wheel.rotation.z = Math.PI / 2;
-      const cap = mesh(hubGeo, hub, [x + (x > 0 ? 0.002 : -0.002), -0.052, z]);
+      const cap = mesh(hubGeo, hub, [x + (x > 0 ? 0.005 : -0.005), -0.052, z]);
       cap.rotation.z = Math.PI / 2;
       root.add(wheel, cap);
       wheels.push(wheel);

@@ -28,14 +28,20 @@ export function createRoom(track: CompiledTrack): THREE.Group {
   const back = box([62, 26, 0.35], wallMat, [0, 13, 28.2]);
   const left = box([0.35, 26, 62], wallMat, [-30.2, 13, 0]);
   const right = box([0.35, 26, 62], mat(0xbfae96, 0.84), [30.2, 13, 0]);
-  back.castShadow = left.castShadow = right.castShadow = false;
-  room.add(back, left, right);
+  const front = box([62, 26, 0.35], mat(0xc6b59e, 0.84), [0, 13, -30.2]);
+  back.castShadow = left.castShadow = right.castShadow = front.castShadow = false;
+  room.add(back, left, right, front);
 
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(62, 62), mat(0xb9aa94, 0.9));
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xcfc2ae, roughness: 0.9, emissive: 0x6f6254, emissiveIntensity: 0.34 });
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(62, 62), ceilingMat);
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = 25.8;
   ceiling.receiveShadow = true;
   room.add(ceiling);
+  const beamMat = mat(0x765337, 0.58);
+  for (const z of [-20, 0, 20]) room.add(box([62, 0.34, 0.48], beamMat, [0, 25.48, z]));
+  const lightMat = new THREE.MeshStandardMaterial({ color: 0xfff2cf, emissive: 0xffdf9a, emissiveIntensity: 0.9, roughness: 0.35 });
+  for (const x of [-14, 8]) for (const z of [-10, 12]) room.add(box([5.2, 0.08, 2.1], lightMat, [x, 25.28, z]));
 
   const windowFrame = box([10.8, 7.2, 0.22], mat(0x5c4735, 0.45), [-18, 8.4, 27.95]);
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(9.7, 6.2), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }));
@@ -45,6 +51,29 @@ export function createRoom(track: CompiledTrack): THREE.Group {
   room.add(box([0.16, 6.3, 0.08], mat(0x5c4735, 0.45), [-18, 8.4, 27.72]));
   room.add(box([9.8, 0.16, 0.08], mat(0x5c4735, 0.45), [-18, 8.4, 27.71]));
   room.add(box([62, 0.28, 0.16], mat(0x74563e, 0.62), [0, 0.14, 27.95]));
+  room.add(box([62, 0.28, 0.16], mat(0x74563e, 0.62), [0, 0.14, -29.95]));
+  room.add(box([6.2, 3.4, 0.12], mat(0x5c4735, 0.5), [-8, 8.2, -29.92]));
+  room.add(box([5.75, 2.95, 0.08], mat(0xa87542, 0.78), [-8, 8.2, -29.84]));
+  for (let i = 0; i < 5; i++) {
+    room.add(box([0.72, 0.52, 0.06], mat([0xf0dfb8, 0xc94535, 0x365f88, 0xefc84a, 0x4f7d4b][i], 0.68), [-9.8 + (i % 3) * 1.55, 8.65 - Math.floor(i / 3) * 0.9, -29.78], (i - 2) * 0.035));
+  }
+
+  const posterFrame = mat(0x4f3828, 0.5);
+  const posterBlue = mat(0x203e63, 0.72);
+  const posterRed = mat(0x8e2f28, 0.72);
+  room.add(box([5.2, 3.3, 0.12], posterFrame, [8.5, 8.2, 27.9]));
+  room.add(box([4.75, 2.85, 0.08], posterBlue, [8.5, 8.2, 27.82]));
+  room.add(box([2.7, 0.32, 0.06], mat(0xff8b22, 0.5), [8.35, 7.65, 27.76], -0.18));
+  room.add(box([1.2, 0.5, 0.06], mat(0xf5e7c8, 0.55), [8.3, 8.25, 27.75]));
+  room.add(box([0.12, 3.2, 5.4], posterFrame, [-29.92, 8.7, 5.5]));
+  room.add(box([0.08, 2.75, 4.95], posterRed, [-29.86, 8.7, 5.5]));
+  room.add(box([0.06, 0.34, 3.1], mat(0xffc23d, 0.55), [-29.8, 8.12, 5.4]));
+  room.add(box([0.06, 0.62, 1.35], mat(0xe8ddc8, 0.58), [-29.79, 8.78, 5.6]));
+  const pegMat = mat(0x8d6a43, 0.75);
+  room.add(box([0.1, 3.5, 5.8], pegMat, [29.9, 7.6, -16]));
+  for (let i = 0; i < 12; i++) {
+    room.add(box([0.07, 0.08, 0.08], mat(0x3d2c20, 0.6), [29.82, 6.35 + Math.floor(i / 4) * 0.72, -18 + (i % 4) * 1.1]));
+  }
 
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(31, 42), new THREE.MeshStandardMaterial({ color: 0x354b5c, roughness: 0.92 }));
   rug.rotation.x = -Math.PI / 2;

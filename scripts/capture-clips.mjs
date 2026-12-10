@@ -78,7 +78,9 @@ for (const clip of clips) {
   const ff = spawnSync('ffmpeg', ['-y', '-framerate', '60', '-i', path.join(dir, 'f%05d.jpg'), '-c:v', encoder, '-pix_fmt', 'yuv420p', '-r', '60', '-movflags', '+faststart', mp4], { encoding: 'utf8' });
   if (ff.status !== 0) throw new Error(`ffmpeg failed for ${clip.name}: ${ff.stderr.slice(-1200)}`);
   const sheet = path.join(artifacts, `${clip.name}-contact-sheet.png`);
-  spawnSync('ffmpeg', ['-y', '-i', mp4, '-vf', 'select=not(mod(n\\,180)),scale=480:270,tile=3x3', '-frames:v', '1', sheet], { stdio: 'ignore' });
+  const keyframes = [0.08, 0.18, 0.28, 0.38, 0.48, 0.58, 0.68, 0.82, 0.97].map((f) => Math.max(0, Math.min(actualFrames - 1, Math.floor(actualFrames * f))));
+  const select = keyframes.map((n) => `eq(n\\,${n})`).join('+');
+  spawnSync('ffmpeg', ['-y', '-i', mp4, '-vf', `select='${select}',scale=480:270,tile=3x3`, '-frames:v', '1', sheet], { stdio: 'ignore' });
   rmSync(dir, { recursive: true, force: true });
   manifest.push({ name: clip.name, mp4, contactSheet: sheet, frames: actualFrames, seed: clip.seed });
 }

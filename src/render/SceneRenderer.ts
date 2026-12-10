@@ -189,6 +189,7 @@ export class SceneRenderer {
       ? this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, targetState.progress)
       : new THREE.Vector3(-29, 20, -32);
     const focusGoal = racing ? target.clone().addScaledVector(tangent, 1.7) : new THREE.Vector3(0, 4.2, 0);
+    if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
     const rate = this.cameraMode === 1 ? 7.5 : 5.2;
     const blend = 1 - Math.exp(-rate * dt);
     this.cameraPos.lerp(desired, blend);
@@ -206,11 +207,11 @@ export class SceneRenderer {
     if (mode === 0) out.addScaledVector(tangent, -3.55).addScaledVector(side, 1.12).addScaledVector(normal, 1.02);
     else if (mode === 1) {
       const ahead = frameAt(this.track, Math.min(this.track.finishS, progress + 5.8));
-      out.set(...ahead.center).addScaledVector(side, 2.75).addScaledVector(normal, 0.95);
+      out.set(...ahead.center).addScaledVector(side, 2.55).addScaledVector(normal, 0.72);
     } else if (mode === 2) out.addScaledVector(normal, 4.45).addScaledVector(side, 1.65).addScaledVector(tangent, -1.0);
     else {
       const fixed = frameAt(this.track, Math.min(this.track.finishS, progress + 8));
-      out.set(...fixed.center).addScaledVector(side, -2.95).addScaledVector(normal, 0.78);
+      out.set(...fixed.center).addScaledVector(side, -2.75).addScaledVector(normal, 0.58);
     }
     out.y = Math.max(out.y, 0.35);
     return out;
