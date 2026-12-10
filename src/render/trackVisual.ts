@@ -11,12 +11,12 @@ export function createTrackGeometry(track: CompiledTrack): THREE.BufferGeometry 
 
 export function createTrackMesh(track: CompiledTrack): THREE.Mesh {
   const material = new THREE.MeshPhysicalMaterial({
-    color: 0xff6a1a,
-    roughness: 0.24,
+    color: 0xf05a12,
+    roughness: 0.34,
     metalness: 0.02,
-    clearcoat: 0.78,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 1.0,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.65,
     side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(createTrackGeometry(track), material);
