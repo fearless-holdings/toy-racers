@@ -126,6 +126,7 @@ export class GameController {
     const heatSeed = this.seedBase + this.heat * 101 + this.heatRetry * 1009;
     const track = compileTrack(heatSeed);
     this.renderer.setTrack(track);
+    this.renderer.resetBroadcast();
     this.world = new SimWorld(this.Jolt, {
       seed: heatSeed,
       track,
@@ -299,6 +300,8 @@ export class GameController {
         if (buildB) this.builds[1] = buildB;
         this.seedBase = seed;
         this.heat = 1;
+        this.wins = [0, 0];
+        this.heatRetry = 0;
         this.startHeat();
         this.countdown = 0;
         this.externalStepping = true;
