@@ -184,6 +184,12 @@ export class SceneRenderer {
     this.trackMesh.geometry = createTrackGeometry(track);
   }
 
+  resetBroadcast() {
+    this.elapsed = 0;
+    this.lastCut = -10;
+    this.cameraMode = 0;
+  }
+
   resize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
