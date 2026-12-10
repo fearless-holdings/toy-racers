@@ -6,6 +6,7 @@ import { BODY_SHELLS, CHASSIS, WHEELS, WINGS } from './sim/parts';
 import { Rng } from './sim/rng';
 import { DEFAULT_BUILD, type CarBuild, type CarState, type HeatResult, type WeightPlacement } from './sim/types';
 import { SceneRenderer } from './render/SceneRenderer';
+import { preloadCarAssets } from './render/carVisual';
 import { Sfx } from './audio/Sfx';
 
 export type GamePhase = 'boot' | 'preview' | 'workbench' | 'countdown' | 'racing' | 'heatResult' | 'matchResult';
@@ -58,6 +59,7 @@ export class GameController {
 
   async init() {
     this.Jolt = await createBrowserJolt();
+    await preloadCarAssets();
     const track = compileTrack(1);
     this.renderer = new SceneRenderer(this.canvas, track);
     this.phase = 'preview';
