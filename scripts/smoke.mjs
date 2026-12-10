@@ -1,0 +1,10 @@
+import { chromium } from '@playwright/test';
+const browser=await chromium.launch({headless:true,args:['--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:1280,height:720}});
+const errors=[];page.on('pageerror',e=>errors.push('page '+e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+await page.goto('http://127.0.0.1:5173',{waitUntil:'networkidle',timeout:30000});
+await page.waitForTimeout(5000);
+const state=await page.evaluate(()=>({toy:!!window.__toyRacers,draw:window.renderer?.info.render.calls,tris:window.renderer?.info.render.triangles,phase:window.__toyRacers?.state?.().phase}));
+await page.screenshot({path:'/tmp/toy-smoke.png',fullPage:true});
+console.log(JSON.stringify({state,errors},null,2));
+await browser.close();
