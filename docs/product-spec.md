@@ -22,6 +22,8 @@
 - **[F] Track & match loop (MVP):** **1 flagship 25–40s banked spare-room megatrack** dialed to perfection (straights, varied-angle banked turns, elevation drops, slight crests, chicanes; modular data format so future tracks plug in cleanly). **Best-of-3 heats**, **2P local hotseat + 1P vs CPU** (named toy-builder personas adapting slightly between heats), **zero mid-race player input**, alternating Left/Right starting lanes across Heats 1–2 (coin flip or winner's choice on Heat 3).
 - **[F] Broadcast & audio (MVP):** Auto-directed **live TV broadcast** cameras + clean minimal motorsport HUD (positions, gap, speed); **minimal clean SFX** only (starting-gate snap, collisions/scrapes, finish chime).
 - **[F] Primary engineering risk:** *"I think keeping the physics believable is going to be the hardest part, and that might require a few iterations with human visual checks until we get it right; and if we don't get it right, the rest doesn't really matter."*
+- **[F] Delivery, authoring & visual constraints (2026-12-10):** **Browser-first (shareable URL)** for desktop/laptop play, **100% code-first (agent-driven)** with zero GUI editor clicks during the 11-day Devin Cloud sprint, and **High-craft PBR + bokeh** (metallic clearcoat paint, sunlit HDRI spare room, crisp shadows, shallow-DOF broadcast lens).
+- **[F] Approved tech stack (`ADR-001`, 2026-12-10):** **TypeScript + Vite + Plain Three.js (`three@0.187.0` `WebGLRenderer`) + `postprocessing@6.39.6` (DOOM-2016 optical DOF bokeh) + official `jolt-physics@1.1.2` WASM (single-threaded browser + Node.js headless `wasm-compat`) + thin React/Tailwind 2D overlay (no R3F) + Native Web Audio API + Vitest + Playwright Chromium/FFmpeg on Devin Cloud NVIDIA T4.** See [docs/tech-stack-adr.md](./tech-stack-adr.md).
 
 ## Inferences (`[I]`)
 
@@ -62,4 +64,5 @@
 
 ## Tensions (`[!]`) & Open Unknowns (`[?]`)
 
-- **[?] Engine & physics stack selection:** Explicitly deferred to a dedicated specialist-agent session before build kickoff (e.g., Godot 4 + Jolt vs. Web Three.js + Jolt/Rapier WASM vs. Bevy/Unity, evaluated on curved banked-track internal-edge collision stability and Devin Cloud NVIDIA T4 workflow).
+- **[Resolved 2026-12-10 -> ADR-001]** Engine & physics stack selected: **Three.js (`three@0.187.0`) + `postprocessing@6.39.6` + `jolt-physics@1.1.2` WASM (TS/Vite)** — see [docs/tech-stack-adr.md](./tech-stack-adr.md).
+- **[?] Gate 1 wheel model empirical check:** Validate `VehicleConstraint` (`VehicleCollisionTesterCastCylinder`) vs. compound wheel-capsule + anisotropic `ContactListener` fallback on banked hairpin transitions and wall slams during Gate 1.
