@@ -12,6 +12,8 @@ export interface CarVisual {
 
 type LoftSection = { z: number; width: number; height: number; lift?: number };
 
+const BODY_DROP = 0.032;
+
 function physical(color: number, roughness: number, metalness: number, clearcoat = 0.75) {
   return new THREE.MeshPhysicalMaterial({
     color,
@@ -62,7 +64,7 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, position
 function loftGeometry(length: number, width: number, height: number, sections: LoftSection[], radialSegments = 18) {
   const positions: number[] = [];
   const indices: number[] = [];
-  const exponent = 0.54;
+  const exponent = 1.6;
   for (const section of sections) {
     const z = section.z * length;
     const rx = (width * section.width) / 2;
@@ -73,7 +75,7 @@ function loftGeometry(length: number, width: number, height: number, sections: L
       const s = Math.sin(theta);
       const x = rx * Math.sign(c) * Math.abs(c) ** exponent;
       let y = ry * Math.sign(s) * Math.abs(s) ** exponent;
-      if (y < 0) y *= 0.54;
+      if (y < 0) y *= 0.88;
       y += section.lift ?? 0;
       positions.push(x, y, z);
     }
@@ -115,7 +117,7 @@ function bodyProfile(shape: string): LoftSection[] {
   if (shape === 'muscle') return [
     { z: -0.5, width: 0.94, height: 0.76 }, { z: -0.34, width: 1, height: 0.92 },
     { z: -0.08, width: 0.99, height: 0.96 }, { z: 0.18, width: 0.94, height: 0.86 },
-    { z: 0.38, width: 0.86, height: 0.68 }, { z: 0.5, width: 0.76, height: 0.55 }
+    { z: 0.38, width: 0.82, height: 0.64 }, { z: 0.5, width: 0.64, height: 0.46 }
   ];
   if (shape === 'crawler') return [
     { z: -0.5, width: 0.96, height: 0.9, lift: 0.008 }, { z: -0.32, width: 1, height: 1.04, lift: 0.01 },
@@ -123,16 +125,16 @@ function bodyProfile(shape: string): LoftSection[] {
     { z: 0.5, width: 0.85, height: 0.76 }
   ];
   return [
-    { z: -0.5, width: 0.88, height: 0.68 }, { z: -0.34, width: 1, height: 0.92 },
-    { z: -0.1, width: 0.98, height: 1 }, { z: 0.16, width: 0.86, height: 0.82 },
-    { z: 0.36, width: 0.65, height: 0.57 }, { z: 0.5, width: 0.42, height: 0.38 }
+    { z: -0.5, width: 0.78, height: 0.68 }, { z: -0.34, width: 0.97, height: 0.94 },
+    { z: -0.1, width: 0.96, height: 1 }, { z: 0.14, width: 0.88, height: 0.78 },
+    { z: 0.34, width: 0.62, height: 0.46 }, { z: 0.5, width: 0.25, height: 0.24 }
   ];
 }
 
 function cabinGeometry(shape: string, width: number) {
   const cabinLength = shape === 'muscle' ? 0.22 : shape === 'crawler' ? 0.25 : 0.24;
-  const cabinHeight = shape === 'crawler' ? 0.092 : 0.072;
-  return loftGeometry(cabinLength, width * 0.64, cabinHeight, [
+  const cabinHeight = shape === 'crawler' ? 0.108 : 0.09;
+  return loftGeometry(cabinLength, width * 0.56, cabinHeight, [
     { z: -0.5, width: 0.78, height: 0.58 },
     { z: -0.25, width: 0.98, height: 0.92 },
     { z: 0.18, width: 0.92, height: 1 },
@@ -195,16 +197,15 @@ export function createCarVisual(build: CarBuild): CarVisual {
   const hub = new THREE.MeshPhysicalMaterial({ color: 0xd8d2c4, roughness: 0.22, metalness: 0.62, clearcoat: 0.35, envMapIntensity: 1.4 });
 
   const shape = bodyPart.visual.shape;
-  const length = shape === 'dart' ? 0.66 : shape === 'muscle' ? 0.62 : 0.6;
+  const length = shape === 'dart' ? 0.66 : shape === 'muscle' ? 0.62 : 0.64;
   const width = shape === 'crawler' ? 0.35 : shape === 'muscle' ? 0.35 : 0.33;
-  const height = shape === 'crawler' ? 0.12 : shape === 'muscle' ? 0.105 : 0.085;
+  const height = shape === 'crawler' ? 0.132 : shape === 'muscle' ? 0.116 : 0.096;
 
   const hull = mesh(loftGeometry(length, width, height, bodyProfile(shape)), paint, [0, 0.007, 0]);
   root.add(hull);
 
-  const cabin = mesh(cabinGeometry(shape, width), glass, [0, shape === 'crawler' ? 0.07 : 0.06, shape === 'dart' ? -0.045 : -0.055]);
+  const cabin = mesh(cabinGeometry(shape, width), glass, [0, shape === 'crawler' ? 0.078 : 0.068, shape === 'dart' ? -0.045 : -0.055]);
   root.add(cabin);
-  root.add(mesh(new RoundedBoxGeometry(width * 0.4, 0.016, shape === 'muscle' ? 0.16 : 0.18, 2, 0.007), dark, [0, 0.029, -0.055], false));
 
   if (shape === 'muscle') {
     root.add(mesh(loftGeometry(0.13, width * 0.28, 0.045, [
@@ -224,32 +225,32 @@ export function createCarVisual(build: CarBuild): CarVisual {
     root.add(mesh(lampGeo, lampMat, [x, 0.005, length * 0.5 + 0.006]));
     root.add(mesh(lampGeo, tailMat, [x, 0.01, -length * 0.5 - 0.006]));
   }
-  root.add(mesh(new RoundedBoxGeometry(width * 0.54, 0.026, 0.014, 2, 0.004), dark, [0, -0.017, length * 0.5 + 0.002]));
-  root.add(mesh(new RoundedBoxGeometry(width * 0.78, 0.018, 0.03, 2, 0.007), dark, [0, -0.041, length * 0.5 - 0.015]));
-  root.add(mesh(new RoundedBoxGeometry(width * 0.76, 0.018, 0.028, 2, 0.007), dark, [0, -0.041, -length * 0.5 + 0.012]));
-  root.add(mesh(new RoundedBoxGeometry(width * 0.8, 0.026, length * 0.76, 2, 0.008), chassisMat, [0, -0.04, 0]));
-  for (const z of [-0.22, 0.22]) root.add(mesh(new RoundedBoxGeometry(width * 0.66, 0.026, 0.09, 2, 0.007), dark, [0, -0.064, z]));
+  root.add(mesh(new RoundedBoxGeometry(width * 0.42, 0.02, 0.012, 2, 0.004), dark, [0, -0.017, length * 0.5 + 0.002]));
+  root.add(mesh(new RoundedBoxGeometry(width * 0.38, 0.014, 0.022, 2, 0.005), dark, [0, -0.041, length * 0.5 - 0.015]));
+  root.add(mesh(new RoundedBoxGeometry(width * 0.46, 0.014, 0.022, 2, 0.005), dark, [0, -0.041, -length * 0.5 + 0.012]));
+  root.add(mesh(new RoundedBoxGeometry(width * 0.42, 0.016, length * 0.45, 2, 0.005), chassisMat, [0, -0.04, 0]));
+  for (const z of [-0.22, 0.22]) root.add(mesh(new RoundedBoxGeometry(width * 0.38, 0.016, 0.06, 2, 0.005), dark, [0, -0.064, z]));
 
   const stripeMat = physical(0xf7efe0, 0.28, 0.2, 0.55);
   for (const x of [-width * 0.085, width * 0.085]) {
-    const stripe = mesh(new THREE.BoxGeometry(0.014, 0.004, length * 0.58), stripeMat, [x, 0.05, 0.035], false);
+    const stripe = mesh(new THREE.BoxGeometry(0.014, 0.004, length * 0.58), stripeMat, [x, 0.056, 0.035], false);
     stripe.rotation.x = shape === 'dart' ? -0.045 : 0;
     root.add(stripe);
+  }
+  for (const [z, y, w] of [[0.15, 0.047, 0.52], [-0.25, 0.044, 0.62]] as const) {
+    root.add(mesh(new THREE.BoxGeometry(width * w, 0.003, 0.005), dark, [0, y, z], false));
   }
 
   const wheels: THREE.Group[] = [];
   const radius = wheelPart.wheelRadius;
   const wheelWidth = wheelPart.wheelWidth;
   for (const z of [-0.22, 0.22]) {
-    for (const x of [-width * 0.44, width * 0.44]) {
+    for (const x of [-width * 0.38, width * 0.38]) {
       const wheel = createWheel(radius, wheelWidth, tire, hub);
-      wheel.position.set(x, -0.095, z);
+      wheel.position.set(x, -0.095 + BODY_DROP, z);
       root.add(wheel);
       wheels.push(wheel);
     }
-  }
-  for (const x of [-width * 0.47, width * 0.47]) {
-    root.add(mesh(new RoundedBoxGeometry(0.038, 0.022, 0.052, 2, 0.007), dark, [x * 0.88, 0.052, 0.045]));
   }
   const exhaustGeo = new THREE.CylinderGeometry(0.0065, 0.0065, 0.026, 14);
   exhaustGeo.rotateX(Math.PI / 2);
@@ -302,6 +303,8 @@ export function createCarVisual(build: CarBuild): CarVisual {
 export function updateCarVisual(visual: CarVisual, state: CarState, dt: number) {
   visual.root.position.set(...state.position);
   visual.root.quaternion.set(...state.rotation);
+  const visualDrop = new THREE.Vector3(0, -BODY_DROP, 0).applyQuaternion(visual.root.quaternion);
+  visual.root.position.add(visualDrop);
   visual.spin += (state.speed / Math.max(0.02, getPart(state.build.wheels).wheelRadius)) * dt;
   for (const wheel of visual.wheels) wheel.rotation.x = visual.spin;
 }
