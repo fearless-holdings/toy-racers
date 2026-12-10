@@ -217,6 +217,9 @@ export class SceneRenderer {
     const target = new THREE.Vector3(...targetState.position);
     let cameraProgress = targetState.progress;
     let cameraSpread = 0;
+    const cameraSpreadVector = new THREE.Vector3();
+    const cameraVelocity = new THREE.Vector3(...targetState.velocity);
+    let cameraSpeed = targetState.speed;
     const candidates = active.length ? active : states;
     if (racing && candidates.length > 1) {
       const ordered = [...candidates].sort((a, b) => a.progress - b.progress);
@@ -231,25 +234,41 @@ export class SceneRenderer {
         }
         target.multiplyScalar(1 / candidates.length);
         cameraProgress /= candidates.length;
+        cameraSpreadVector
+          .copy(new THREE.Vector3(...ordered[ordered.length - 1].position))
+          .sub(new THREE.Vector3(...ordered[0].position));
+        cameraVelocity.set(0, 0, 0);
+        cameraSpeed = 0;
+        for (const car of candidates) {
+          cameraVelocity.add(new THREE.Vector3(...car.velocity));
+          cameraSpeed += car.speed;
+        }
+        cameraVelocity.multiplyScalar(1 / candidates.length);
+        cameraSpeed /= candidates.length;
       }
     }
     const frame = frameAt(this.track, cameraProgress);
     const tangent = new THREE.Vector3(...frame.tangent);
     const side = new THREE.Vector3(...frame.side);
     const normal = new THREE.Vector3(...frame.normal);
+    const framingTarget = target.clone();
+    if (racing) {
+      framingTarget.addScaledVector(cameraVelocity, 0.16);
+      cameraProgress += cameraSpeed * 0.16;
+    }
 
     if (racing && this.elapsed - this.lastCut > 5.2) {
       this.cameraMode = (this.cameraMode + 1) % 4;
       this.lastCut = this.elapsed;
-      this.cameraPos.copy(this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, cameraProgress, cameraSpread));
+      this.cameraPos.copy(this.computeCameraPosition(this.cameraMode, framingTarget, tangent, side, normal, cameraProgress, cameraSpread, cameraSpreadVector));
       this.cameraFocus.copy(target).addScaledVector(tangent, 0.55);
     }
     const desired = racing
-      ? this.computeCameraPosition(this.cameraMode, target, tangent, side, normal, cameraProgress, cameraSpread)
+      ? this.computeCameraPosition(this.cameraMode, framingTarget, tangent, side, normal, cameraProgress, cameraSpread, cameraSpreadVector)
       : new THREE.Vector3(-29, 20, -32);
-    const focusGoal = racing ? target.clone().addScaledVector(tangent, 0.55) : new THREE.Vector3(0, 4.2, 0);
+    const focusGoal = racing ? target.clone().addScaledVector(tangent, cameraSpread < 6 && cameraSpread > 0 ? 0.08 : 0.3) : new THREE.Vector3(0, 4.2, 0);
     if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
-    const rate = this.cameraMode === 1 ? 7.5 : 5.2;
+    const rate = this.cameraMode === 1 ? 11 : 8.5;
     const blend = 1 - Math.exp(-rate * dt);
     this.cameraPos.lerp(desired, blend);
     this.cameraFocus.lerp(focusGoal, 1 - Math.exp(-11 * dt));
@@ -261,18 +280,40 @@ export class SceneRenderer {
     this.sun.target.position.copy(target);
   }
 
-  private computeCameraPosition(mode: number, target: THREE.Vector3, tangent: THREE.Vector3, side: THREE.Vector3, normal: THREE.Vector3, progress: number, spread = 0) {
-    const out = target.clone();
-    const scale = 1 + Math.min(0.65, spread * 0.12);
-    if (mode === 0) out.addScaledVector(tangent, -2.05 * scale).addScaledVector(side, 0.62 * scale).addScaledVector(normal, 0.52 * scale);
-    else if (mode === 1) {
-      const ahead = frameAt(this.track, Math.min(this.track.finishS, progress + 3.6 + spread * 0.45));
-      out.set(...ahead.center).addScaledVector(side, 1.82 * scale).addScaledVector(normal, 0.54 * scale);
-    } else if (mode === 2) out.addScaledVector(normal, 3.15 * scale).addScaledVector(side, 1.05 * scale).addScaledVector(tangent, -0.65 * scale);
-    else {
-      const fixed = frameAt(this.track, Math.min(this.track.finishS, progress + 5.2 + spread * 0.5));
-      out.set(...fixed.center).addScaledVector(side, -1.85 * scale).addScaledVector(normal, 0.46 * scale);
-    }
+  private computeCameraPosition(
+    mode: number,
+    target: THREE.Vector3,
+    tangent: THREE.Vector3,
+    side: THREE.Vector3,
+    normal: THREE.Vector3,
+    progress: number,
+    spread = 0,
+    spreadVector = new THREE.Vector3()
+  ) {
+    const direction = new THREE.Vector3();
+    if (mode === 0) direction.addScaledVector(tangent, -0.86).addScaledVector(side, 0.28).addScaledVector(normal, 0.25);
+    else if (mode === 1) direction.addScaledVector(side, 0.9).addScaledVector(normal, 0.3).addScaledVector(tangent, 0.18);
+    else if (mode === 2) direction.addScaledVector(normal, 0.91).addScaledVector(side, 0.29).addScaledVector(tangent, -0.2);
+    else direction.addScaledVector(side, -0.84).addScaledVector(normal, 0.27).addScaledVector(tangent, 0.34);
+    direction.normalize();
+
+    const verticalFov = (this.camera.fov * Math.PI) / 180;
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
+    const forward = direction.clone().negate();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
+    if (right.lengthSq() < 0.0001) right.copy(side);
+    right.normalize();
+    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+    const horizontalSpan = Math.abs(spreadVector.dot(right)) / 2 + 0.48;
+    const verticalSpan = Math.abs(spreadVector.dot(up)) / 2 + 0.3;
+    const depth = Math.abs(spreadVector.dot(forward)) / 2;
+    const fitDistance = depth + Math.max(
+      horizontalSpan / Math.tan(horizontalFov / 2),
+      verticalSpan / Math.tan(verticalFov / 2)
+    );
+    const baseDistance = mode === 2 ? 2.35 : mode === 0 ? 1.9 : 2.05;
+    const distance = Math.max(baseDistance, Math.min(8.2, fitDistance * 1.28));
+    const out = target.clone().addScaledVector(direction, distance);
     out.y = Math.max(out.y, 0.35);
     return out;
   }
