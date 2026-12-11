@@ -39,9 +39,18 @@ page.on('requestfailed', (r) => failedRequests.push(`${r.url()} ${r.failure()?.e
 await page.goto(`http://127.0.0.1:${port}/dist/`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__toyRacers, null, { timeout: 30000 });
 await wait(700);
-const state = await page.evaluate(() => window.__toyRacers.state());
 await page.screenshot({ path: path.join(artifacts, 'final-static-subpath.png') });
-writeFileSync(path.join(artifacts, 'static-verification.json'), JSON.stringify({ url: `http://127.0.0.1:${port}/dist/`, phase: state.phase, errors, failedRequests }, null, 2));
+await page.getByRole('button', { name: /open the workbench/i }).click({ force: true });
+await page.waitForFunction(() => window.__toyRacers.state().phase === 'workbench', null, { timeout: 10000 });
+await page.getByRole('button', { name: /drop the gate/i }).click({ force: true });
+await page.waitForFunction(() => window.__toyRacers.state().phase === 'countdown', null, { timeout: 10000 });
+await page.evaluate(() => window.__toyRacers.startRace(1234));
+const race = await page.evaluate(() => window.__toyRacers.advanceFrames(240));
+const state = await page.evaluate(() => window.__toyRacers.state());
+const progress = state.cars.reduce((sum, car) => sum + car.progress, 0);
+await page.screenshot({ path: path.join(artifacts, 'final-static-subpath-race.png') });
+writeFileSync(path.join(artifacts, 'static-verification.json'), JSON.stringify({ url: `http://127.0.0.1:${port}/dist/`, phase: state.phase, raceTime: race?.time, progress, errors, failedRequests }, null, 2));
+if (state.phase !== 'racing' || progress < 8) throw new Error(`static race did not advance: phase=${state.phase} progress=${progress}`);
 await browser.close();
 server.kill();
 if (errors.length || failedRequests.length) {
