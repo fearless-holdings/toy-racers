@@ -16,6 +16,8 @@ import { createTrackGeometry, createTrackMesh } from './trackVisual';
 import { createRoom } from './room';
 import { createCarVisual, disposeCarVisual, updateCarVisual, type CarVisual } from './carVisual';
 
+const PAIR_FRAME_GAP = 5;
+
 export class SceneRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -241,7 +243,7 @@ export class SceneRenderer {
       const ordered = [...candidates].sort((a, b) => a.progress - b.progress);
       const gap = ordered[ordered.length - 1].progress - ordered[0].progress;
       cameraSpread = gap;
-      if (gap < 2.2) {
+      if (gap < PAIR_FRAME_GAP) {
         target.set(0, 0, 0);
         cameraProgress = 0;
         for (const car of candidates) {
@@ -261,6 +263,8 @@ export class SceneRenderer {
         }
         cameraVelocity.multiplyScalar(1 / candidates.length);
         cameraSpeed /= candidates.length;
+      } else {
+        cameraSpread = 0;
       }
     }
     const frame = frameAt(this.track, cameraProgress);
@@ -283,7 +287,7 @@ export class SceneRenderer {
     const desired = racing
       ? this.computeCameraPosition(this.cameraMode, framingTarget, tangent, side, normal, cameraProgress, cameraSpread, cameraSpreadVector)
       : new THREE.Vector3(-27, 13.7, -27);
-    const focusGoal = racing ? target.clone().addScaledVector(tangent, cameraSpread < 2.2 && cameraSpread > 0 ? 0.18 : 0.48) : new THREE.Vector3(0, 4.2, 0);
+    const focusGoal = racing ? target.clone().addScaledVector(tangent, cameraSpread < PAIR_FRAME_GAP && cameraSpread > 0 ? 0.18 : 0.48) : new THREE.Vector3(0, 4.2, 0);
     if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
     if (racing) {
       this.cameraPos.copy(desired);
@@ -316,6 +320,7 @@ export class SceneRenderer {
     else if (mode === 1) direction.addScaledVector(side, 0.9).addScaledVector(normal, 0.36).addScaledVector(tangent, 0.18);
     else if (mode === 2) direction.addScaledVector(normal, 0.91).addScaledVector(side, 0.29).addScaledVector(tangent, -0.2);
     else direction.addScaledVector(side, -0.84).addScaledVector(normal, 0.34).addScaledVector(tangent, 0.34);
+    if (spread > 0) direction.addScaledVector(normal, Math.min(0.72, spread * spread * 0.105));
     direction.normalize();
 
     const verticalFov = (this.camera.fov * Math.PI) / 180;

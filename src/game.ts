@@ -363,12 +363,13 @@ export class GameController {
         }
         return { frameIndex, time: this.world?.time ?? 0, phase: this.phase, cars: cars.map((c) => ({ progress: c.progress, speed: c.speed, finished: c.finished, dnf: c.dnf })) };
       },
-      advanceFrames: (frames: number) => {
+      advanceFrames: (frames: number, resume = true) => {
         let result: any = null;
         for (let frame = 0; frame < frames; frame++) {
           if (this.phase === 'heatResult' || this.phase === 'matchResult') break;
           result = api.stepFrame(frame, frame === frames - 1);
         }
+        this.externalStepping = !resume;
         return result;
       },
       startRace: (seed = 1234, buildA?: CarBuild, buildB?: CarBuild) => {
@@ -378,6 +379,7 @@ export class GameController {
         this.heat = 1;
         this.wins = [0, 0];
         this.heatRetry = 0;
+        this.matchActive = true;
         this.startHeat();
         this.countdown = 0;
         this.externalStepping = true;

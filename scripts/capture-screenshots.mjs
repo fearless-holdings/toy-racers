@@ -50,11 +50,11 @@ await page.evaluate(() => window.__toyRacers.startRace(8221,
   { body: 'muscle-interceptor', chassis: 'brass-anchor', wheels: 'wide-grip', wing: 'big-barn-door', weight: 'rear' },
   { body: 'dart-prototype', chassis: 'magnesium-light', wheels: 'slick-velocity', wing: 'split-racer', weight: 'center' }
 ));
-await page.evaluate(() => window.__toyRacers.advanceFrames(650));
+await page.evaluate(() => window.__toyRacers.advanceFrames(650, false));
 await page.screenshot({ path: path.join(artifacts, 'final-race-hud.png') });
 let state = null;
 for (let i = 0; i < 18; i++) {
-  state = await page.evaluate(() => window.__toyRacers.advanceFrames(140));
+  state = await page.evaluate(() => window.__toyRacers.advanceFrames(140, false));
   if (state?.phase === 'heatResult' || state?.phase === 'matchResult') break;
 }
 await page.screenshot({ path: path.join(artifacts, 'final-heat-result.png') });

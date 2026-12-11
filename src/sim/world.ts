@@ -625,6 +625,12 @@ export class SimWorld {
 
   result(): HeatResult {
     const states = this.cars.map((c) => ({ ...c.state }));
+    for (const state of states) {
+      if (!state.finished && !state.dnf) {
+        state.dnf = true;
+        state.dnfReason = 'timeout';
+      }
+    }
     const finishers = states.filter((s) => s.finished).sort((a, b) => (a.finishTime ?? Infinity) - (b.finishTime ?? Infinity));
     const winner = finishers.length ? finishers[0].id : null;
     return {

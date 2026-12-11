@@ -14,6 +14,13 @@ const groups = [
 
 function cx(...xs: (string | false | undefined)[]) { return xs.filter(Boolean).join(' '); }
 
+const dnfLabels: Record<string, string> = {
+  flip: 'flipped',
+  stall: 'stalled',
+  flyoff: 'off track',
+  timeout: 'out of time'
+};
+
 const partNotes: Record<string, string> = {
   'gt-speedster': 'low, balanced shell with a clean nose',
   'muscle-interceptor': 'heavy coupe shell with a blunt tail',
@@ -62,7 +69,7 @@ function BuildPreview({ build }: { build: CarBuild }) {
     renderer.toneMappingExposure = 1.08;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.02, 8);
-    camera.position.set(0.43, 0.23, 0.52);
+    camera.position.set(0.43, 0.17, 0.52);
     camera.lookAt(0, -0.02, 0);
     scene.add(new THREE.HemisphereLight(0xfff4df, 0x2b211c, 1.45));
     const key = new THREE.DirectionalLight(0xffe2ba, 2.3);
@@ -155,7 +162,7 @@ function Hud({ snap }: { snap: UiSnapshot }) {
     {[leader[0], leader[1]].map((car, i) => <div key={car.id} className="mb-1 flex items-center gap-3">
       <div className={cx('flex h-7 w-7 items-center justify-center rounded-full text-sm font-black', i === 0 ? 'bg-amber-400 text-black' : 'bg-zinc-700 text-white')}>{i + 1}</div>
       <div className="w-16 text-sm font-bold">P{car.id + 1}</div>
-      <div className="w-20 font-mono text-lg font-bold text-emerald-200">{speedKmh(car.speed)}<span className="text-[10px] text-zinc-400"> km/h</span></div>
+      <div className="w-20 font-mono text-lg font-bold text-emerald-200">{car.dnf ? '—' : speedKmh(car.speed)}{!car.dnf && <span className="text-[10px] text-zinc-400"> km/h</span>}</div>
       <div className="text-xs uppercase text-zinc-400">{car.dnf ? 'DNF' : car.finished ? 'FIN' : car.lane}</div>
     </div>)}
     <div className="mt-2 border-t border-white/10 pt-2 text-xs text-zinc-300">Gap <span className="font-mono text-white">{gapM.toFixed(1)} m</span> · live physics</div>
@@ -206,7 +213,7 @@ export default function App() {
           <PartPicker title={snap.mode === 'cpu' ? snap.message : 'Player 2'} note={snap.cpuNote} locked={snap.mode === 'cpu'} build={snap.builds[1]} onPart={(slot, id) => c?.setPart(1, slot, id)} onWeight={(w) => c?.setWeight(1, w)} />
         </div>
         <div className="mt-5 flex justify-center">
-          <button onClick={() => c?.dropGate()} className="rounded-full bg-emerald-400 px-10 py-3 text-sm font-black uppercase tracking-wider text-zinc-950 shadow-xl hover:bg-emerald-300">Drop the gate · Heat {snap.heat}</button>
+          <button onClick={() => c?.dropGate()} className="rounded-full bg-emerald-400 px-10 py-3 text-sm font-black uppercase tracking-wider text-zinc-950 shadow-xl hover:bg-emerald-300">Drop the gate · Heat {snap.matchActive ? snap.heat : 1}</button>
         </div>
       </div>
     </div>}
@@ -224,7 +231,7 @@ export default function App() {
         <div className="mt-3 font-mono text-xl">Match score {snap.wins[0]}–{snap.wins[1]}</div>
         {snap.mode === 'cpu' && snap.phase === 'heatResult' && <p className="mt-2 text-xs leading-relaxed text-sky-200">{snap.cpuNote}</p>}
         <div className="mt-4 space-y-1 text-sm text-zinc-300">
-          {snap.heatResult?.cars.map((car) => <div key={car.id} className="flex justify-between border-b border-white/10 py-1"><span>P{car.id + 1}</span><span>{car.finished ? `${car.finishTime?.toFixed(2)} s` : car.dnf ? `DNF · ${car.dnfReason}` : 'running'}</span></div>)}
+          {snap.heatResult?.cars.map((car) => <div key={car.id} className="flex justify-between border-b border-white/10 py-1"><span>P{car.id + 1}</span><span>{car.finished ? `${car.finishTime?.toFixed(2)} s` : car.dnf ? `DNF · ${dnfLabels[car.dnfReason ?? ''] ?? car.dnfReason}` : 'running'}</span></div>)}
         </div>
         {snap.phase === 'matchResult' ? <div className="mt-6 grid grid-cols-2 gap-3">
           <button onClick={() => c?.continueMatch()} className="rounded-full bg-white/10 px-5 py-3 text-sm font-black uppercase tracking-wider text-white hover:bg-white/20">Workbench</button>

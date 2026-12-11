@@ -51,7 +51,7 @@ export interface CarState {
   finished: boolean;
   finishTime: number | null;
   dnf: boolean;
-  dnfReason: 'flip' | 'stall' | 'flyoff' | null;
+  dnfReason: 'flip' | 'stall' | 'flyoff' | 'timeout' | null;
   wallHits: number;
   carContacts: number;
   maxSpeed: number;
