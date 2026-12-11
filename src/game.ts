@@ -22,13 +22,41 @@ export interface UiSnapshot {
   heatResult: HeatResult | null;
   countdown: number;
   message: string;
+  cpuNote: string;
+  matchActive: boolean;
 }
 
 const FIXED_DT = 1 / 240;
-const personas = [
-  { name: 'Big-Brass Ben', build: { body: 'muscle-interceptor', chassis: 'brass-anchor', wheels: 'wide-grip', wing: 'big-barn-door', weight: 'rear' } as CarBuild },
-  { name: 'Slick Nora', build: { body: 'dart-prototype', chassis: 'magnesium-light', wheels: 'slick-velocity', wing: 'split-racer', weight: 'center' } as CarBuild },
-  { name: 'Featherweight Fox', build: { body: 'gt-speedster', chassis: 'plastic-feather', wheels: 'hard-roller', wing: 'no-wing', weight: 'front' } as CarBuild }
+interface CpuPersona {
+  name: string;
+  style: string;
+  build: CarBuild;
+  tweak: Partial<CarBuild>;
+  tweakNote: string;
+}
+
+const personas: CpuPersona[] = [
+  {
+    name: 'Big-Brass Ben',
+    style: 'heavy brass, wide tires, huge rear wing',
+    build: { body: 'muscle-interceptor', chassis: 'brass-anchor', wheels: 'wide-grip', wing: 'big-barn-door', weight: 'rear' },
+    tweak: { weight: 'center' },
+    tweakNote: 'centers the clip-on weight to calm the rear end'
+  },
+  {
+    name: 'Slick Nora',
+    style: 'light magnesium dart with low-drag slicks',
+    build: { body: 'dart-prototype', chassis: 'magnesium-light', wheels: 'slick-velocity', wing: 'split-racer', weight: 'center' },
+    tweak: { weight: 'rear' },
+    tweakNote: 'moves the clip-on weight rearward for launch bite'
+  },
+  {
+    name: 'Featherweight Fox',
+    style: 'fragile featherweight hard-roller speed build',
+    build: { body: 'gt-speedster', chassis: 'plastic-feather', wheels: 'hard-roller', wing: 'no-wing', weight: 'front' },
+    tweak: { weight: 'center' },
+    tweakNote: 'centers the clip-on weight after a sketchy run'
+  }
 ];
 
 export class GameController {
@@ -42,6 +70,7 @@ export class GameController {
   private heatRetry = 0;
   private wins: [number, number] = [0, 0];
   private heatResult: HeatResult | null = null;
+  private matchActive = false;
   private externalStepping = false;
   private accumulator = 0;
   private countdown = 0;
@@ -53,6 +82,7 @@ export class GameController {
   private sfx = new Sfx();
   private seedBase = Math.floor(Math.random() * 1_000_000);
   private personaIndex = 0;
+  private cpuNote = `${personas[0].name} brings a signature build: ${personas[0].style}.`;
   private previewCars: CarState[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {}
@@ -79,13 +109,14 @@ export class GameController {
 
   setMode(mode: OpponentMode) {
     this.mode = mode;
-    if (mode === 'cpu') this.builds[1] = structuredClone(personas[this.personaIndex].build);
+    if (mode === 'cpu') this.resetCpuBuild();
     this.refreshPreviewBuilds();
     this.phase = 'workbench';
     this.emit();
   }
 
   openWorkbench() {
+    if (this.mode === 'cpu') this.resetCpuBuild();
     this.phase = 'workbench';
     this.emit();
   }
@@ -107,7 +138,8 @@ export class GameController {
     this.wins = [0, 0];
     this.heat = 1;
     this.heatRetry = 0;
-    if (this.mode === 'cpu') this.builds[1] = structuredClone(personas[this.personaIndex].build);
+    this.matchActive = true;
+    if (this.mode === 'cpu') this.resetCpuBuild();
     this.startHeat();
   }
 
@@ -115,14 +147,39 @@ export class GameController {
     if (this.phase === 'heatResult') this.startHeat();
     if (this.phase === 'matchResult') {
       this.personaIndex = (this.personaIndex + 1) % personas.length;
+      if (this.world) {
+        this.world.dispose();
+        this.world = null;
+      }
+      if (this.mode === 'cpu') this.resetCpuBuild();
+      this.refreshPreviewBuilds();
       this.phase = 'workbench';
       this.emit();
     }
   }
 
+  tuneBuilds() {
+    if (this.phase !== 'heatResult') return;
+    if (this.world) {
+      this.world.dispose();
+      this.world = null;
+    }
+    this.refreshPreviewBuilds();
+    this.phase = 'workbench';
+    this.emit();
+  }
+
+  dropGate() {
+    if (this.matchActive) {
+      this.sfx.unlock();
+      this.startHeat();
+    } else {
+      this.startMatch();
+    }
+  }
+
   private startHeat() {
     if (this.world) this.world.dispose();
-    if (this.mode === 'cpu' && this.heat > 1) this.adaptCpuBuild();
     const lanes: ['left' | 'right', 'left' | 'right'] = this.heat % 2 === 1 ? ['left', 'right'] : ['right', 'left'];
     if (this.heat === 3 && new Rng(this.seedBase + this.heat * 1777).next() < 0.5) lanes.reverse();
     const heatSeed = this.seedBase + this.heat * 101 + this.heatRetry * 1009;
@@ -144,15 +201,24 @@ export class GameController {
     this.emit();
   }
 
+  private resetCpuBuild() {
+    this.builds[1] = structuredClone(personas[this.personaIndex].build);
+    this.cpuNote = `${personas[this.personaIndex].name} brings a signature build: ${personas[this.personaIndex].style}.`;
+  }
+
   private adaptCpuBuild() {
+    const persona = personas[this.personaIndex];
     const cpu = structuredClone(this.builds[1]);
-    const playerWinner = this.heatResult?.winner === 0;
-    if (playerWinner) {
-      if (cpu.wheels === 'hard-roller' || cpu.wheels === 'slick-velocity') cpu.wheels = 'rubber-balanced';
-      else if (cpu.wing === 'no-wing') cpu.wing = 'ducktail-medium';
-      else cpu.chassis = cpu.chassis === 'plastic-feather' ? 'zamak-standard' : 'brass-anchor';
+    if (!this.heatResult || this.heatResult.noContest) {
+      this.builds[1] = cpu;
+      this.cpuNote = `${persona.name} keeps the same setup for the rerun.`;
+      return;
+    }
+    if (this.heatResult.winner === 0) {
+      Object.assign(cpu, persona.tweak);
+      this.cpuNote = `${persona.name} ${persona.tweakNote}.`;
     } else {
-      cpu.weight = cpu.weight === 'rear' ? 'center' : 'rear';
+      this.cpuNote = `${persona.name} keeps the winning setup.`;
     }
     this.builds[1] = cpu;
   }
@@ -192,7 +258,10 @@ export class GameController {
     if (!this.world) return;
     const wallDelta = this.world.wallHits - this.lastWallHits;
     const carDelta = this.world.carContacts - this.lastCarContacts;
-    if (wallDelta + carDelta > 0) this.sfx.impact(Math.min(8, wallDelta + carDelta * 2 + 1));
+    if (wallDelta + carDelta > 0) {
+      const speed = Math.max(...this.world.cars.map((car) => car.state.speed));
+      this.sfx.impact(Math.min(8, wallDelta + carDelta * 2 + speed * 0.32));
+    }
     this.lastWallHits = this.world.wallHits;
     this.lastCarContacts = this.world.carContacts;
   }
@@ -203,14 +272,17 @@ export class GameController {
     if (this.heatResult.winner === 0) this.wins[0]++;
     if (this.heatResult.winner === 1) this.wins[1]++;
     this.sfx.finish();
-    if (this.wins[0] >= 2 || this.wins[1] >= 2) this.phase = 'matchResult';
-    else {
+    if (this.wins[0] >= 2 || this.wins[1] >= 2) {
+      this.phase = 'matchResult';
+      this.matchActive = false;
+    } else {
       this.phase = 'heatResult';
       if (this.heatResult.noContest) this.heatRetry++;
       else {
         this.heat++;
         this.heatRetry = 0;
       }
+      if (this.mode === 'cpu') this.adaptCpuBuild();
     }
     this.emit();
   }
@@ -260,7 +332,9 @@ export class GameController {
       cars: this.world ? this.world.cars.map((c) => ({ ...c.state })) : [],
       heatResult: this.heatResult,
       countdown: Math.max(0, this.countdown),
-      message: this.mode === 'cpu' ? personas[this.personaIndex].name : 'Local hotseat'
+      message: this.mode === 'cpu' ? personas[this.personaIndex].name : 'Local hotseat',
+      cpuNote: this.mode === 'cpu' ? this.cpuNote : 'Player 2 controls the right-side build.',
+      matchActive: this.matchActive
     };
   }
 

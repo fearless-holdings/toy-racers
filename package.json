@@ -11,7 +11,11 @@
     "gpucheck": "node scripts/gpucheck.mjs",
     "test:physics": "vitest run tests/physics.test.ts tests/verification --reporter=verbose && node scripts/validate-physics.mjs",
     "test:e2e": "playwright test",
-    "capture:clips": "node scripts/capture-clips.mjs"
+    "capture:clips": "node scripts/capture-clips.mjs",
+    "capture:screenshots": "node scripts/capture-screenshots.mjs",
+    "verify:static": "node scripts/verify-static.mjs",
+    "make:reel": "node scripts/make-final-reel.mjs",
+    "capture:final": "npm run capture:screenshots && npm run make:reel"
   },
   "dependencies": {
     "@vitejs/plugin-react": "4.7.0",
