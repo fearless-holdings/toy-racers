@@ -282,7 +282,7 @@ export class SceneRenderer {
     }
     const desired = racing
       ? this.computeCameraPosition(this.cameraMode, framingTarget, tangent, side, normal, cameraProgress, cameraSpread, cameraSpreadVector)
-      : new THREE.Vector3(-29, 20, -32);
+      : new THREE.Vector3(-27, 13.7, -27);
     const focusGoal = racing ? target.clone().addScaledVector(tangent, cameraSpread < 2.2 && cameraSpread > 0 ? 0.18 : 0.48) : new THREE.Vector3(0, 4.2, 0);
     if (racing) focusGoal.y = Math.min(focusGoal.y, desired.y - 0.2);
     if (racing) {
