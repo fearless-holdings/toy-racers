@@ -45,7 +45,7 @@ await page.waitForFunction(() => window.__toyRacers.state().phase === 'workbench
 await page.getByRole('button', { name: /drop the gate/i }).click({ force: true });
 await page.waitForFunction(() => window.__toyRacers.state().phase === 'countdown', null, { timeout: 10000 });
 await page.evaluate(() => window.__toyRacers.startRace(1234));
-const race = await page.evaluate(() => window.__toyRacers.advanceFrames(240));
+const race = await page.evaluate(() => window.__toyRacers.advanceFrames(240, false));
 const state = await page.evaluate(() => window.__toyRacers.state());
 const progress = state.cars.reduce((sum, car) => sum + car.progress, 0);
 await page.screenshot({ path: path.join(artifacts, 'final-static-subpath-race.png') });

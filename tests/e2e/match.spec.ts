@@ -22,6 +22,7 @@ test('complete best-of-three match state machine with lane swaps and results', a
     await page.waitForFunction(() => ['heatResult', 'matchResult'].includes((window as any).__toyRacers.state().phase), null, { timeout: 15000 });
     const state = await page.evaluate(() => (window as any).__toyRacers.state());
     expect(state.heatResult).toBeTruthy();
+    for (const car of state.heatResult.cars) expect(car.finished || car.dnf).toBe(true);
     if (state.phase === 'matchResult') break;
     await expect(page.getByText(/takes the heat|No contest/i)).toBeVisible();
     if (heat === 1) {
@@ -44,5 +45,6 @@ test('complete best-of-three match state machine with lane swaps and results', a
   await expect(page.getByRole('button', { name: /rematch/i })).toBeVisible();
   await page.getByRole('button', { name: /workbench/i }).click({ force: true });
   await expect(page.getByText('Build both cars')).toBeVisible();
+  await expect(page.getByRole('button', { name: /drop the gate · heat 1/i })).toBeVisible();
   expect(errors).toEqual([]);
 });

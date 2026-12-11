@@ -289,7 +289,7 @@ function createProceduralCarVisual(build: CarBuild): CarVisual {
 
   if (build.weight !== 'center') {
     const z = build.weight === 'front' ? 0.25 : -0.25;
-    root.add(mesh(new RoundedBoxGeometry(0.12, 0.032, 0.075, 2, 0.008), physical(0x303238, 0.25, 0.9, 0.2), [0, -0.018, z]));
+    root.add(mesh(new RoundedBoxGeometry(0.27, 0.034, 0.09, 2, 0.008), physical(0xb88932, 0.22, 0.82, 0.18), [0, -0.018, z]));
   }
 
   root.traverse((obj) => {
@@ -634,8 +634,8 @@ function createGlbCarVisual(build: CarBuild): CarVisual | null {
   if (build.weight !== 'center') {
     const z = build.weight === 'front' ? length * 0.34 : -length * 0.34;
     const weightY = groundY + 0.016;
-    root.add(mesh(new RoundedBoxGeometry(0.12, 0.026, 0.072, 2, 0.007), physical(0x303238, 0.25, 0.9, 0.2), [0, weightY, z]));
-    for (const x of [-0.047, 0.047]) {
+    root.add(mesh(new RoundedBoxGeometry(0.27, 0.032, 0.09, 2, 0.007), physical(0xb88932, 0.22, 0.82, 0.18), [0, weightY, z]));
+    for (const x of [-0.105, 0.105]) {
       root.add(mesh(new THREE.BoxGeometry(0.012, 0.026, 0.085), dark, [x, weightY + 0.012, z]));
     }
   }
