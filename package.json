@@ -1,0 +1,42 @@
+{
+  "name": "toy-racers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "gpucheck": "node scripts/gpucheck.mjs",
+    "test:physics": "vitest run tests/physics.test.ts tests/verification --reporter=verbose && node scripts/validate-physics.mjs",
+    "test:e2e": "playwright test",
+    "capture:clips": "node scripts/capture-clips.mjs",
+    "capture:screenshots": "node scripts/capture-screenshots.mjs",
+    "verify:static": "node scripts/verify-static.mjs",
+    "make:reel": "node scripts/make-final-reel.mjs",
+    "capture:final": "npm run capture:screenshots && npm run make:reel"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "jolt-physics": "1.1.2",
+    "postprocessing": "6.39.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "4.5.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "latest",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "autoprefixer": "latest",
+    "postcss": "latest",
+    "tailwindcss": "3.4.19",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}
